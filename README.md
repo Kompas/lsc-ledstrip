@@ -1,25 +1,24 @@
 # lsc-ledstrip
 
 Ambilight for a Raspberry Pi with the LSC Smart Connect "Battletron Monitor LED Strip" (110 cm) from Action.
-A Rust daemon reads the edges of the screen and sends them as 16 colours to the strip over the local
-Tuya "Razer Chroma" UDP protocol. No Windows, no app and no cloud while it runs.
+A Rust daemon reads the edges of the screen and sends them to the strip as 16 colours, over the local Tuya
+"Razer Chroma" UDP protocol. Once you have the strip's key you don't need the app or a Windows PC.
 
-Write-up: https://blog.hagebols.com/ (post about this strip). Protocol notes and measurements: [`RESEARCH.md`](RESEARCH.md).
-
-The protocol was worked out by fu-raz in [signalrgb-tuya-razer](https://github.com/fu-raz/signalrgb-tuya-razer)
-and [nodejs-tuya-razer](https://github.com/fu-raz/nodejs-tuya-razer); see also
+fu-raz worked out the protocol in [signalrgb-tuya-razer](https://github.com/fu-raz/signalrgb-tuya-razer)
+and [nodejs-tuya-razer](https://github.com/fu-raz/nodejs-tuya-razer), and there are notes in
 [tinytuya #464](https://github.com/jasonacox/tinytuya/issues/464). `reference/razer.py` is a small Python port.
+My own measurements of the strip are in [`RESEARCH.md`](RESEARCH.md).
 
 ## Requirements
 
-- Raspberry Pi with a 64-bit OS and a Wayland compositor that supports wlr-screencopy (labwc or wayfire,
-  the default on Raspberry Pi OS Bookworm and Trixie). X11 is not supported.
-- The strip on your network with a fixed IP, and its Tuya local key (below).
-- UDP 40001 from the Pi to the strip.
+- A Raspberry Pi with a 64-bit OS and a Wayland compositor that supports wlr-screencopy. Labwc and wayfire
+  do, and they are the default on Raspberry Pi OS Bookworm and Trixie. X11 is not supported.
+- The strip on your network with a fixed IP, and its Tuya local key.
+- UDP port 40001 open from the Pi to the strip.
 
 ## Getting the local key
 
-The strip has to be paired once in the Smart Life app. Then:
+Pair the strip once in the Smart Life app, then log in with the app's QR code and read the key.
 
 ```sh
 pip install tuya-device-sharing-sdk qrcode pillow
@@ -29,64 +28,67 @@ python tools/fetch_local_key.py keys --show
 
 Re-pairing the strip, or changing its Wi-Fi in the app, gives it a new device ID and a new key.
 
-## Stock firmware needs the cloud once per boot
+## The strip needs the cloud once per boot
 
-The strip only answers the UDP handshake after it reached the Tuya cloud once since it powered on. After
-that it works offline. If you block its internet, open it for a few minutes after each cold start. Details
-in `RESEARCH.md`. Replacing the firmware (OpenBeken on the BK7231N) would remove this; not done yet.
+With the stock firmware the strip ignores the UDP handshake until it has reached the Tuya cloud once since
+it powered on. After that it works offline.
 
-## Architecture
+If you block its internet, open it for a few minutes after every
+cold start. Flashing OpenBeken would remove this (the chip is probably a BK7231N, like in the 90 cm version). I haven't done that yet.
 
-1. The daemon runs as a system service under user `kids` and reads the screen from the labwc/Wayland session (uid 1001).
-2. Edge colours of the frame are averaged into at most 16 segments (layout in `/etc/ambilight.toml`).
-   Capture: wlr-screencopy with damage (nothing is copied while the screen is still), into a dma-buf from
-   `/dev/dma_heap/linux,cma` so labwc copies with the GPU; only the edge bands of the used edges are read
-   out of it. The `kids` user reaches the heap through group `video`. Without a heap or dma-buf support the
-   daemon falls back to wl_shm, which costs labwc a CPU read-back of the whole output per frame.
-3. Colours are sent to the strip as encrypted Tuya local-protocol UDP frames to port 40001 (no cloud).
-4. Optional screen-time warning: when `--timer-file` (default `/run/kids-timer/current`) holds an epoch deadline,
-   the strip pulses orange in the last `warn_s` seconds and turns red at 0 (`[timer]`, `pulse_mode`).
-5. After `static_off_s` seconds of an unchanged picture the strip goes dark; on SIGTERM it sends black.
-6. Config in `/etc/ambilight.toml` (root:kids 0640, holds the local key); logs via `journalctl -u ambilight`.
+## How it works
+
+1. The daemon runs as a systemd service and captures the screen with wlr-screencopy, only when it changed.
+2. The compositor copies each frame into a dma-buf from `/dev/dma_heap/linux,cma` with the GPU, and the
+   daemon reads only the edge bands out of it. Without dma-buf support it falls back to wl_shm, which makes
+   the compositor read the whole screen back on the CPU.
+3. The edges are averaged into at most 16 segments, in the order set by `[[layout]]` in the config.
+4. The colours go to the strip as encrypted UDP frames on port 40001.
+5. When the picture doesn't change for `static_off_s` seconds the strip goes dark. On stop it sends black.
+6. With `--timer-file` (default `/run/kids-timer/current`) holding an epoch deadline, the strip pulses
+   orange in the last `warn_s` seconds and turns red at 0. I use this for my kids' screen time.
 
 ## Build
 
 ```sh
-cd ambilight && ./build.sh     # cross-build aarch64, glibc 2.36 baseline (needs cargo-zigbuild)
+cd ambilight && ./build.sh     # cross-build for aarch64, glibc 2.36 baseline (needs cargo-zigbuild)
 cargo test                     # 65 tests, no hardware needed
 ```
 
-## Install (on the Pi, as root)
+## Install
+
+On the Pi, as root.
 
 ```sh
 cp ambilight/target/aarch64-unknown-linux-gnu/release/ambilight deploy/
 scp -r deploy pi:/tmp/ambilight-deploy
 ssh pi 'sudo /tmp/ambilight-deploy/install.sh'
-# the first install writes /etc/ambilight.toml (root:root 0600) from deploy/ambilight.toml and only enables
-# the service: fill in STRIP_IP, DEVICE_ID and LOCAL_KEY, then: sudo systemctl restart ambilight
 ```
 
-`deploy/ambilight.service` runs the daemon as user `kids` (uid 1001) next to that user's desktop session;
-change `User=`, `Group=` and `XDG_RUNTIME_DIR` for yours. The user needs group `video` for the dma-buf heap.
-`install.sh` is idempotent and never overwrites an existing config; `install.sh --uninstall` removes the
-binary and the unit and keeps the config. The config is passed to the service with `LoadCredential=`.
+The first run writes `/etc/ambilight.toml` (root only, mode 0600) from `deploy/ambilight.toml` and enables
+the service without starting it. Fill in `STRIP_IP`, `DEVICE_ID` and `LOCAL_KEY`, then run
+`sudo systemctl restart ambilight`.
 
-`ambilight calibrate` lights one segment at a time so you can check the `[[layout]]` order.
+The unit hands the config to the daemon with `LoadCredential=`, so other
+processes of the desktop user can't read the key.
 
-## Known limits
+`deploy/ambilight.service` runs the daemon as user `kids` (uid 1001), next to that user's desktop session.
+Change `User=`, `Group=` and `XDG_RUNTIME_DIR` to match yours. That user needs to be in group `video` for the
+dma-buf heap.
 
-- If the Pi loses power or the daemon is SIGKILLed, the strip keeps its last frame; the Pi cannot fix that.
-  Mitigation: power the strip from a Pi USB port (unverified whether Pi 400/Pi 4 USB power is cut at halt).
-- One sender per strip: a new handshake from any other tool (e.g. the `calibrate` subcommand or the Python
-  reference) makes the daemon's frames ignored until its next re-handshake (at most 120 s).
-- At most 16 segments.
+Running `install.sh` again never overwrites the config. `install.sh --uninstall` removes the binary and the
+unit and keeps the config. Logs are in `journalctl -u ambilight`.
 
-## Safety rules
+`ambilight calibrate` lights 1 segment at a time, so you can check the `[[layout]]` order.
 
-- At most 16 segments in total; the daemon rejects configs outside 1..=16.
-- If the strip hangs or misbehaves, the only recovery is a power cycle of the strip. Do not hammer it
-  with extra commands or experiment with unknown Tuya DPs.
-- Keep `brightness_max` at or below 0.8 and the CPU/memory limits in the unit.
+## Limits
+
+- 16 segments at most. 24 are ignored, and 32 or more hang the strip until you unplug it. The daemon refuses
+  configs above 16.
+- 1 sender per strip. Every handshake revokes the key of the previous one, so running `calibrate` or the
+  Python reference makes the daemon's frames go unseen until its next handshake, at most 120 s later.
+- The strip keeps showing its last frame when the daemon is killed or the Pi loses power. On my Pi 4 the
+  USB port goes dark at shutdown, so a strip powered from it starts fresh and needs the cloud again at the next boot.
 
 ## License
 
