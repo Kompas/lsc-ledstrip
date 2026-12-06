@@ -8,6 +8,7 @@ fu-raz worked out the protocol in [signalrgb-tuya-razer](https://github.com/fu-r
 and [nodejs-tuya-razer](https://github.com/fu-raz/nodejs-tuya-razer), and there are notes in
 [tinytuya #464](https://github.com/jasonacox/tinytuya/issues/464). `reference/razer.py` is a small Python port.
 My own measurements of the strip are in [`RESEARCH.md`](RESEARCH.md).
+The story behind it is on my blog: [A €7.98 LED strip from Action now follows my kids' screens](https://blog.hagebols.com/posts/action-led-strip-follows-the-screen/).
 
 ## Requirements
 
