@@ -1,0 +1,47 @@
+[Unit]
+Description=Ambilight: monitor edge colours to the LED strip (UDP), timer warning pulse
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+User=kids
+Group=kids
+# The Wayland socket of the autologin desktop session (here user kids, uid 1001); the daemon discovers
+# the socket name in XDG_RUNTIME_DIR itself.
+Environment=XDG_RUNTIME_DIR=/run/user/1001
+# /etc/ambilight.toml is root:root 0600 (holds the local key); systemd hands a copy to the
+# service via the credentials dir, so other kids processes cannot read the key.
+LoadCredential=ambilight.toml:/etc/ambilight.toml
+ExecStart=/usr/local/bin/ambilight --config ${CREDENTIALS_DIRECTORY}/ambilight.toml run
+Restart=always
+RestartSec=5
+# The daemon exits 78 (EX_CONFIG) on config errors: do not restart-loop on those.
+RestartPreventExitStatus=78
+# The daemon sends black on SIGTERM, so give it a moment and no more.
+KillSignal=SIGTERM
+TimeoutStopSec=5
+Nice=10
+CPUQuota=25%
+MemoryMax=64M
+
+# Hardening. Deliberately NOT used: PrivateUsers, PrivateNetwork, ProtectHome=true/tmpfs
+# (would hide /run/user/1001, the Wayland socket) and RestrictAddressFamilies without
+# AF_UNIX (Wayland) or AF_INET (strip UDP).
+# ProtectHome=read-only also covers /run/user: it stays visible, and connect() to a
+# socket works on a read-only mount.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+ReadOnlyPaths=/etc/ambilight.toml
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

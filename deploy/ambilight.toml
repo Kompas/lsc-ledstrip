@@ -1,0 +1,32 @@
+# Ambilight config template. Fill in the placeholders before use.
+#   STRIP_IP  = the strip's IP address (give it a fixed DHCP lease)
+#   LOCAL_KEY = 16-character Tuya local key (fresh after re-pairing, QR login)
+[strip]
+ip = "STRIP_IP"
+dev_id = "DEVICE_ID"   # changes when the strip is re-activated (re-pair or Wi-Fi change in the app)
+local_key = 'LOCAL_KEY'   # TOML literal string: no escaping, keep the single quotes
+
+[run]
+fps = 10
+static_off_s = 300
+brightness_max = 0.8
+
+[timer]
+warn_s = 300
+pulse_mode = "full"   # or "blend"
+
+# Segments are counted in order; total must be 1..=16.
+[[layout]]
+edge = "left"
+count = 4
+from = "bottom"
+
+[[layout]]
+edge = "top"
+count = 8
+from = "left"
+
+[[layout]]
+edge = "right"
+count = 4
+from = "top"

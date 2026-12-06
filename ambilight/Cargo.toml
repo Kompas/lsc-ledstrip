@@ -1,0 +1,45 @@
+[package]
+name = "ambilight"
+version = "0.1.0"
+edition = "2021"
+description = "Ambilight daemon driving an LSC Battletron LED strip over Tuya UDP"
+
+[lib]
+name = "ambilight"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ambilight"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+anyhow = "1"
+thiserror = "1"
+clap = { version = "4", features = ["derive"] }
+# proto / link
+aes-gcm = "0.10"
+hmac = "0.12"
+sha2 = "0.10"
+crc32fast = "1"
+getrandom = "0.2"
+hex = "0.4"
+# capture (Wayland wlr-screencopy) and image files
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+wayland-protocols = { version = "0.32", features = ["client"] }
+# memfd + mmap for wl_shm buffers, dma-heap/dma-buf ioctls, poll with timeout (already a transitive dep of wayland-backend)
+rustix = { version = "1", features = ["fs", "mm", "event"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+# daemon
+signal-hook = "0.3"
+log = "0.4"
+env_logger = { version = "0.11", default-features = false, features = ["auto-color", "humantime"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+[profile.release]
+lto = true
+strip = true

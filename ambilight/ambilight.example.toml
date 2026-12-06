@@ -1,0 +1,29 @@
+[strip]
+ip = "192.168.1.50"
+dev_id = "bf9a44fcc06e3677cdgltz"
+local_key = "0123456789abcdef"   # exactly 16 characters
+
+[run]
+fps = 10
+static_off_s = 300
+brightness_max = 1.0
+
+[timer]
+warn_s = 300
+pulse_mode = "full"   # or "blend"
+
+# Segments are counted in order; total must be 1..=16.
+[[layout]]
+edge = "left"
+count = 4
+from = "bottom"
+
+[[layout]]
+edge = "top"
+count = 8
+from = "left"
+
+[[layout]]
+edge = "right"
+count = 4
+from = "top"
